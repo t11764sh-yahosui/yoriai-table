@@ -34,8 +34,9 @@ h1,h2,h3,p{margin:0}h2{font-size:1.05rem}ul,ol{margin:0;padding:0;list-style:non
 .menuBtn{border:0;border-radius:8px;min-height:36px;padding:4px 10px;font-size:.8rem;font-weight:700}
 
 /* ---- 怪盗と終電 ---- */
-.play.chase{height:100dvh;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);background:#0d1530;color:#eef3ff;position:relative}
-#app:has(.bar) .play.chase{height:calc(100dvh - 36px)}
+.play{position:relative}
+.play.chase{flex:1;min-height:0;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);background:#0d1530;color:#eef3ff;position:relative}
+#app:has(.play.chase){height:100dvh;display:flex;flex-direction:column}#app:has(.play.chase) .bar{flex:none}
 .chase .menuBtn{position:absolute;z-index:5;right:10px;bottom:auto;top:calc(var(--trk) + 10px + env(safe-area-inset-top));background:#eef3ff;color:var(--ink);--trk:88px}
 .track{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;padding:calc(4px + env(safe-area-inset-top)) 6px 4px}
 .track li{height:39px;border-radius:7px;background:#1b2850;display:flex;align-items:center;justify-content:center;gap:4px;position:relative;font-size:.95rem}
@@ -70,7 +71,6 @@ h1,h2,h3,p{margin:0}h2{font-size:1.05rem}ul,ol{margin:0;padding:0;list-style:non
 /* ---- カブリナシ ---- */
 .play.words{min-height:100dvh;background:var(--sun);font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
 .words .menuBtn{position:absolute;right:14px;top:calc(12px + env(safe-area-inset-top));background:var(--ink);color:#fff;z-index:5}
-#app:has(.bar) .words .menuBtn{top:48px}
 main.words{max-width:600px;margin:auto;padding:calc(14px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
 .score{display:flex;gap:16px;align-items:baseline;min-height:34px;padding-right:90px}.score b{font-size:1.3rem}
 .topic{background:var(--ink);color:#fff;border-radius:18px;padding:18px;text-align:center;display:grid}.topic strong{font-size:clamp(2rem,11vw,3.4rem);line-height:1.25}.topic.hidden{background:var(--red)}
@@ -85,7 +85,6 @@ main.words{max-width:600px;margin:auto;padding:calc(14px + env(safe-area-inset-t
 /* ---- 湯かげんトーク ---- */
 .play.yukagen{min-height:100dvh;background:#0d6169;color:#fff}
 .yukagen .menuBtn{position:absolute;right:14px;top:calc(12px + env(safe-area-inset-top));background:#fff;color:var(--ink);z-index:5}
-#app:has(.bar) .yukagen .menuBtn{top:48px}
 main.yu{max-width:600px;margin:auto;padding:calc(14px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
 .yu .score{font-weight:700}.lives{display:flex;gap:5px}.lives i{width:15px;height:24px;border-radius:2px;background:linear-gradient(#fff 62%,#ff8f70 62% 78%,#fff 78%)}.lives .gone{background:none;border:2px dashed #ffffff80}
 .noren{background:#b9341f;border-top:7px solid #f0c48f;padding:14px 16px 20px;text-align:center;display:grid;clip-path:polygon(0 0,100% 0,100% 100%,67.2% 100%,66.7% 78%,66.2% 100%,33.8% 100%,33.3% 78%,32.8% 100%,0 100%)}.noren strong{font-size:1.3rem;line-height:1.45}

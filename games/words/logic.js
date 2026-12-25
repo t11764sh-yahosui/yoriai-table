@@ -4,9 +4,11 @@ import { must, shuffle } from '../../js/util.js';
 
 export const meta = { min: 3, max: 8 };
 
-// 表記ゆれを吸収する：全角半角・大小文字・カタカナ・長音や記号・空白
-export const norm = w => String(w).normalize('NFKC').toLowerCase()
-  .replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/[\s・･ー\-－~〜、。.,!！?？「」'"]/g, '');
+// 表記ゆれを吸収する：全角半角・大小文字・カタカナ・記号・空白。長音は残す（ビルとビールは別の言葉）
+const fold = w => String(w).normalize('NFKC').toLowerCase().replace(/([ぁ-ゖァ-ヶ])[-−‐―〜~]/g, '$1ー')
+  .replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/[\s・･\-~〜、。.,!！?？「」'"]/g, '');
+
+export const norm = w => fold(w) || String(w);
 
 const perPlayer = s => s.order.length === 3 ? 2 : 1;
 const hinters = s => s.order.filter(p => p !== s.order[s.guesser]);
@@ -59,7 +61,7 @@ export function act(s, pid, a, ctx = {}) {
       s.deck.unshift(s.topic); s.topic = s.deck.pop(); return;
     case 'toggle': {
       must(s.phase === 'check' && isHinter, 'いまは変更できません');
-      const c = s.cards[a.i]; must(c, 'カードがありません'); c.out = !!a.out; c.why = c.out ? '手動で除外' : null; return;
+      const c = Number.isInteger(a.i) && s.cards[a.i]; must(c, 'カードがありません'); c.out = !!a.out; c.why = c.out ? '手動で除外' : null; return;
     }
     case 'open': must(s.phase === 'check' && isHinter, 'いまは公開できません'); s.phase = 'guess'; return;
     case 'guess': {
@@ -74,7 +76,7 @@ export function act(s, pid, a, ctx = {}) {
     case 'next': must(s.phase === 'result' && s.order.includes(pid), 'まだ進めません'); deal(s); return;
     case 'force': // ホスト用：接続が切れた人を待たずに進める
       must(ctx.host === pid, 'ホストだけが使えます');
-      if (s.phase === 'write') { must(Object.keys(s.clues).length, 'まだ誰もヒントを出していません'); return toCheck(s); }
+      if (s.phase === 'write') { must(hinters(s).every(p => s.clues[p] || !ctx.connected?.has(p)), 'まだ書いている人がいます'); return toCheck(s); }
       if (s.phase === 'check') { s.phase = 'guess'; return; }
       if (s.phase === 'guess') return finish(s, 'pass');
       if (s.phase === 'judge') return finish(s, 'ng');

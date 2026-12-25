@@ -37,10 +37,14 @@ export function YukagenUI({ v, me, isHost, name, on, act, send }) {
     ${!play && html`<p>観戦中です。次のゲームから参加できます。</p>`}
   </main>`;
 }
-export const YukagenOptions = ({ s }) => { const n = s.players.filter(p => p.on).length; return n >= 2 && n <= 8 ? html`<p class="note">1人の札は ${Array.from({ length: STAGES }, (_, i) => perPlayer(n, i + 1)).join('枚 → ')}枚です。</p>` : null; };
+export const YukagenOptions = ({ s, set, disabled }) => {
+  const n = s.players.filter(p => p.on).length;
+  return html`<div class="options"><label>1人の札（4人以上のとき）<select disabled=${disabled} value=${s.opt.per === 2 ? 2 : 1} onChange=${e => set({ per: +e.target.value })}><option value="1">1枚（標準）</option><option value="2">2枚（むずかしい）</option></select></label></div>
+    ${n >= 2 && n <= 3 && html`<p class="note">${n}人のときは、1人 ${Array.from({ length: STAGES }, (_, i) => perPlayer(n, i + 1)).join('枚 → ')}枚です。</p>`}`;
+};
 export const YukagenRules = () => html`<div><p>配られた秘密の温度（1〜100℃）を、数字を言わずにたとえ、全員で低い順に並べる協力ゲームです。</p>
   <ul><li>お題にそって、自分の温度にちょうど合うものを札に書きます。1℃と100℃がどんなものかは、湯船の上下に書いてあります。</li>
   <li>札は湯船に並びます。札をタップし、入れたい場所を選ぶと動かせます。だれの札でも、だれでも動かせます。</li>
   <li>話し合いは自由ですが、数字や「半分より上」のように温度そのものを伝える言い方は禁止です。</li>
   <li>全員が「この順番でいい」を押すと温度が開きます。正しい順にするために抜くべき札の数だけ、手ぬぐいを失います。手ぬぐいは${LIVES}枚です。</li>
-  <li>湯は${STAGES}つ。進むほど札が増えます。手ぬぐいを残して回りきれば成功です。</li></ul></div>`;
+  <li>湯は${STAGES}つ。4人以上なら1人の札は毎回1枚か2枚で、始める前に選べます。2〜3人のときは進むほど増えます。手ぬぐいを残して回りきれば成功です。</li></ul></div>`;

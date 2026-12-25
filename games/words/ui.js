@@ -29,7 +29,7 @@ export function WordsUI({ v, isHost, name, on, act, send }) {
       ${isHost ? html`<div class="row"><button class="btn main" onClick=${() => send({ t: 'start' })}>もう一度</button><button class="btn" onClick=${() => send({ t: 'lobby' })}>ロビーへ</button></div>` : html`<p>ホストが次を決めるのを待っています。</p>`}</main>`;
   }
   const wait = v.phase === 'write' ? v.order.filter(p => p !== v.guesser && !v.done.includes(p)) : v.phase === 'guess' ? [v.guesser] : [];
-  const stuck = isHost && (v.phase === 'write' ? v.done.length > 0 && wait.some(p => !on(p)) : v.phase === 'guess' ? !on(v.guesser) : ['check', 'judge'].includes(v.phase) && v.order.every(p => p === v.guesser || !on(p)));
+  const stuck = isHost && (v.phase === 'write' ? wait.length > 0 && wait.every(p => !on(p)) : v.phase === 'guess' ? !on(v.guesser) : ['check', 'judge'].includes(v.phase) && v.order.every(p => p === v.guesser || !on(p)));
   return html`<main class="words" key=${v.history.length}>
     <div class="score"><span>正解 <b>${v.score}</b></span><span>${v.history.length + (v.phase === 'result' ? 0 : 1)}問目・残り ${v.left}</span></div>
     <div class=${`topic ${G && !v.topic ? 'hidden' : ''}`}>${v.topic ? html`<small>お題</small><strong>${v.topic[0]}</strong>${v.topic[0] !== v.topic[1] && html`<small>${v.topic[1]}</small>`}` : html`<small>${G ? 'あなたが回答者' : `回答者は${gn}`}</small><strong>？</strong>`}</div>

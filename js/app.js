@@ -16,29 +16,36 @@ let conn = null, room = null, draw = () => { };
 const set = o => { Object.assign(app, o); draw(); };
 let toastTimer;
 const toast = m => { clearTimeout(toastTimer); set({ toast: m }); toastTimer = setTimeout(() => set({ toast: null }), 3200); };
+const VERSION = document.querySelector('meta[name=version]')?.content || '';
 const urlFor = code => { const u = new URL(location.href); u.hash = ''; code ? u.searchParams.set('r', code) : u.searchParams.delete('r'); u.searchParams.delete('openExternalBrowser'); u.searchParams.delete('solo'); return u; };
 
 // ---- ホスト ----
+// 保存した部屋が古い版のもので表示できないときは、ゲームだけ捨ててロビーから再開する
+const usable = r => { try { r.opt ||= {}; R.stateFor(r, r.hostId, '', new Set()); } catch { r.state = null; if (!GAMES[r.gameId]) r.gameId = 'chase'; } return r; };
 // solo のときは通信せず、この端末だけでコンピュータと遊ぶ
 function host(name, saved, solo = false) {
   const links = new Map(); // playerId -> link
   let code = saved?.code || newCode();
-  room = saved?.room || R.createRoom(token, name);
+  room = saved ? usable(saved.room) : R.createRoom(token, name);
   if (solo && !saved) { R.addBot(room); R.addBot(room); }
   const on = () => new Set([room.hostId, ...links.keys(), ...room.players.filter(p => p.bot).map(p => p.id)]);
   let botTimer = 0, over = false;
+  // 再開中は、古い控えで上書きしないよう、部屋番号を取り直せるまで進行も保存もしない
+  let live = !saved || solo;
   const bots = () => {
-    if (botTimer || over || !R.botMove(room, on())) return;
+    if (botTimer || over || !live || !R.botMove(room, on())) return;
     botTimer = setTimeout(() => { botTimer = 0; if (over) return; const m = R.botMove(room, on()); if (m) run(m[0], { t: 'act', a: m[1] }, e => console.error('bot', e)); }, room.gameId === 'chase' ? 900 : 700);
   };
   const sync = () => {
-    store.set(solo ? 'solo' : 'host', { code, room, at: Date.now() });
+    if (over) return;
+    if (live) store.set(solo ? 'solo' : 'host', { code, room, at: Date.now() });
     const c = on();
     for (const [pid, l] of links) l.send({ t: 'state', s: R.stateFor(room, pid, code, c) });
     set({ screen: 'room', solo, s: R.stateFor(room, room.hostId, code, c) });
     bots();
   };
   const run = (pid, m, fail) => {
+    if (!live) return fail('部屋を再開しています。少し待ってください');
     try { R.command(room, pid, m, on()); if (m.t === 'kick') { links.get(m.id)?.send({ t: 'bye', msg: 'ホストが部屋から外しました' }); links.get(m.id)?.close(); links.delete(m.id); } sync(); }
     catch (e) { if (!(e instanceof R.RuleError)) console.error(e); fail(e instanceof R.RuleError ? e.message : '操作できませんでした'); }
   };
@@ -49,11 +56,12 @@ function host(name, saved, solo = false) {
   }
   const net = openHost({
     code, resume: !!saved,
-    onCode: c => { code = c; history.replaceState(null, '', urlFor(c)); sync(); },
+    onCode: c => { code = c; if (!live) { const s = store.get('host'); if (s?.code === c) room = usable(s.room); live = true; } history.replaceState(null, '', urlFor(c)); sync(); },
     onStatus: status => set({ status }),
     onDrop: l => { if (links.get(l.pid) === l) { links.delete(l.pid); sync(); } },
     onMessage: (l, m) => {
       if (m.t === 'hello') {
+        if (m.v !== VERSION) { l.send({ t: 'bye', msg: 'ホストとページの版が違います。どちらも再読み込みしてから、もう一度入ってください' }); return l.close(); }
         if (m.token === token) { l.send({ t: 'bye', msg: 'このブラウザはすでにホストとして参加しています' }); return l.close(); }
         try {
           const pid = R.join(room, m.token, m.name), old = links.get(pid);
@@ -72,7 +80,7 @@ function host(name, saved, solo = false) {
 // ---- 参加者 ----
 function join(code, name) {
   const net = openClient({
-    code, hello: () => ({ token, name }),
+    code, hello: () => ({ token, name, v: VERSION }),
     onStatus: status => set({ status }),
     onMessage: m => {
       if (m.t === 'state') { store.set('joined', code); set({ s: m.s }); }
@@ -90,11 +98,12 @@ const leave = () => { conn?.leave(); conn = null; room = null; history.replaceSt
 function NameForm({ code }) {
   const [name, setName] = useState(store.get('name') || '');
   const [c, setC] = useState(code || '');
-  const ok = name.trim();
+  const ok = name.trim(), h = store.get('host'), old = !code && h && Date.now() - h.at < 864e5 ? h : null;
   const go = fn => { if (!ok) return toast('名前を入れてください'); store.set('name', name.trim()); fn(); };
   const enter = e => { e.preventDefault(); if (cleanCode(c).length !== 5) return toast('部屋コードは5文字です'); go(() => join(cleanCode(c), name.trim())); };
   return html`<form class="entry" onSubmit=${enter}>
     <label>あなたの名前<input value=${name} maxlength="10" autocomplete="nickname" placeholder="例：ひろ" onInput=${e => setName(e.target.value)} /></label>
+    ${old && html`<button type="button" class="btn" onClick=${() => host(null, old)}>自分の部屋 ${old.code} を再開</button>`}
     ${code ? html`<button class="btn main">部屋 ${code} に参加</button><button type="button" class="link" onClick=${leave}>トップに戻る</button>`
       : html`<button type="button" class="btn main" onClick=${() => go(() => host(name.trim()))}>部屋をつくる</button>
       <button type="button" class="btn" onClick=${() => { store.set('name', name.trim()); host(name.trim() || 'あなた', null, true); }}>ひとりで試す（相手はコンピュータ）</button>
@@ -153,7 +162,10 @@ function Play({ s }) {
 }
 function App() {
   const [, bump] = useState(0); draw = () => bump(n => n + 1);
-  const code = cleanCode(new URLSearchParams(location.search).get('r'));
+  const code = cleanCode(new URLSearchParams(location.search).get('r')), v = app.s?.view;
+  // 場面が変わったら先頭から見せる（下のボタンを押したまま、結果が画面の外に出るのを防ぐ）
+  const scene = [app.screen, v && app.s.gameId, v?.phase, v?.stage, v?.history?.length].join();
+  useEffect(() => scrollTo(0, 0), [scene]);
   const body = app.screen === 'home' ? html`<${Home} code=${code.length === 5 ? code : ''} />`
     : app.screen === 'bye' ? html`<main class="home"><header><h1>退出しました</h1><p>${app.bye}</p></header><button class="btn main" onClick=${leave}>トップに戻る</button></main>`
       : !app.s ? html`<main class="home"><header><h1>${app.code}</h1><p>部屋につないでいます。</p></header><button class="btn" onClick=${leave}>やめる</button></main>`
@@ -162,7 +174,8 @@ function App() {
 }
 
 // 画面を消灯させない（ホストが止まると全員が止まるため）
-const keepAwake = () => { if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').catch(() => { }); };
+let lock = null;
+const keepAwake = () => { if (document.visibilityState === 'visible' && (!lock || lock.released)) navigator.wakeLock?.request('screen').then(l => { lock = l; }).catch(() => { }); };
 document.addEventListener('visibilitychange', () => app.screen === 'room' && keepAwake());
 document.addEventListener('click', () => app.screen === 'room' && keepAwake());
 addEventListener('pageshow', e => e.persisted && location.reload());

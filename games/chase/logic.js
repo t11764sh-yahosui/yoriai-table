@@ -91,7 +91,7 @@ export function act(s, pid, a, ctx = {}) {
   }
   if (a.type === 'cop') {
     must(s.phase === 'cops' && pid !== s.thief, 'いまは刑事の番ではありません');
-    const p = s.pieces[a.piece]; must(p, 'コマがありません');
+    const p = Number.isInteger(a.piece) && s.pieces[a.piece]; must(p, 'コマがありません');
     must(p.owner === pid || (s.pieces.some(q => q.owner === pid) && ctx.connected && !ctx.connected.has(p.owner)), '自分のコマだけ動かせます');
     must(!p.moved, 'このコマは移動ずみです');
     const e = pieceMoves(s, a.piece).find(e => e.to === a.to && e.kind === a.kind);

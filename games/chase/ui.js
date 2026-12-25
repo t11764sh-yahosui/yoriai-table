@@ -46,13 +46,15 @@ function Board({ v, targets, sel, onTap, focus, showCands }) {
   }, []);
   useEffect(() => { if (cam && focus != null) setCam(c => center(focus, Math.max(c.s, fit().s))); }, [focus]);
   const zoom = (f, cx, cy) => setCam(c => { const min = fit().s, s = Math.max(min, Math.min(min * 6, c.s * f)), k = s / c.s; return clamp({ s, x: cx - (cx - c.x) * k, y: cy - (cy - c.y) * k }); });
-  const down = e => { if (!ptr.current.size) moved.current = false; ptr.current.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY]); };
+  const down = e => {
+    // 最初に board 自身で捕まえる。途中で駅の印が描き変わっても、指を離したことを取りこぼさない
+    if (e.isPrimary) { ptr.current.clear(); moved.current = false; } ref.current.setPointerCapture?.(e.pointerId); ptr.current.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY]); };
   const move = e => {
     const p = ptr.current.get(e.pointerId); if (!p) return;
     const all = [...ptr.current.values()], [, , r] = size();
     if (all.length === 1) {
       if (!moved.current && Math.hypot(e.clientX - p[2], e.clientY - p[3]) < 8) return;
-      if (!moved.current) { moved.current = true; ref.current.setPointerCapture?.(e.pointerId); }
+      if (!moved.current) moved.current = true;
       const dx = e.clientX - p[0], dy = e.clientY - p[1]; setCam(c => clamp({ ...c, x: c.x + dx, y: c.y + dy }));
     } else if (all.length === 2) {
       moved.current = true; const o = all.find(q => q !== p);
@@ -67,7 +69,7 @@ function Board({ v, targets, sel, onTap, focus, showCands }) {
     let best = [Math.max(34, 24 / cam.s), -1]; N.forEach((n, i) => { const d = Math.hypot(n[0] - x, n[1] - y); if (d < best[0]) best = [d, i]; }); if (best[1] >= 0) onTap(best[1]);
   };
   const c = cam || { s: .3, x: 0, y: 0 }, cands = new Set(showCands ? v.cands : []);
-  return html`<div class="board" ref=${ref} onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up} onPointerLeave=${up} onClick=${tap}
+  return html`<div class="board" ref=${ref} onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up} onLostPointerCapture=${up} onClick=${tap}
       onWheel=${e => { e.preventDefault(); const [, , r] = size(); zoom(e.deltaY < 0 ? 1.15 : .87, e.clientX - r.left, e.clientY - r.top); }}>
     <svg width="100%" height="100%" role="img" aria-label="汐見市の路線図"><g transform=${`translate(${c.x} ${c.y}) scale(${c.s})`}>
       ${Base}
@@ -88,18 +90,19 @@ const Track = ({ v }) => html`<ol class="track" aria-label="怪盗の移動記�
 })}</ol>`;
 
 export function ChaseUI({ v, me, isHost, name, on, act, send }) {
-  const [piece, setPiece] = useState(null), [sel, setSel] = useState(null), [smoke, setSmoke] = useState(false), [dbl, setDbl] = useState(false), [cands, setCands] = useState(false);
+  const [piece, setPiece] = useState(null), [picked, setSel] = useState(null), [smoke, setSmoke] = useState(false), [dbl, setDbl] = useState(false), [cands, setCands] = useState(false);
   const thiefTurn = v.phase === 'thief', copTurn = v.phase === 'cops', imThief = v.role === 'thief';
   const mine = i => v.role === 'cop' && (v.pieces[i].owner === me || !on(v.pieces[i].owner));
   const usable = copTurn && v.role === 'cop' ? v.pieces.map((p, i) => i).filter(i => mine(i) && !v.pieces[i].moved && v.pieceMoves[i].length) : [];
   const active = usable.includes(piece) ? piece : usable[0] ?? null;
   const moves = imThief && thiefTurn ? v.moves : active != null ? v.pieceMoves[active] : [];
+  const sel = picked && moves.find(m => m.to === picked.to && m.kind === picked.kind) || null; // 仲間が先に入った駅は選択から外す
   const targets = new Set(moves.map(m => m.to));
   useEffect(() => { setSel(null); setSmoke(false); setDbl(false); }, [v.round, v.phase, active, v.log.length]);
   const myFirst = v.pieces.findIndex(p => p.owner === me);
   const focus = v.phase === 'end' ? v.thiefPos : imThief ? v.thiefPos : active != null ? v.pieces[active].pos : copTurn && v.lastSeen?.round === v.round ? v.lastSeen.at : myFirst >= 0 ? v.pieces[myFirst].pos : null;
   const tap = i => { const own = usable.find(u => v.pieces[u].pos === i); if (own !== undefined) return setPiece(own); const m = moves.filter(m => m.to === i); if (m.length) setSel(sel?.to === i && m.length > 1 ? m[(m.findIndex(x => x.kind === sel.kind) + 1) % m.length] : m[0]); };
-  const go = () => { act(imThief ? { type: 'thief', ...sel, smoke, double: dbl } : { type: 'cop', piece: active, ...sel }); setSel(null); };
+  const go = () => { act(imThief ? { type: 'thief', ...sel, smoke: smoke || sel.kind === 'ferry', double: dbl } : { type: 'cop', piece: active, ...sel }); setSel(null); };
   const waiting = copTurn ? [...new Set(v.pieces.filter((p, i) => !p.moved && v.pieceMoves[i].length).map(p => name(p.owner)))].join('、') : name(v.thief);
   const title = v.phase === 'end' ? (v.result.winner === 'thief' ? '怪盗の逃げ切り！' : '刑事チームの勝ち！')
     : imThief ? (thiefTurn ? (v.double ? 'もう1回動けます' : 'あなたの番。どこへ逃げる？') : '刑事が動いています') : active != null ? `${PIECES[active].name}の刑事を動かす` : thiefTurn ? '怪盗が移動先を考えています' : `${waiting}の番です`;
@@ -108,6 +111,7 @@ export function ChaseUI({ v, me, isHost, name, on, act, send }) {
     <${Board} v=${{ ...v, active }} targets=${targets} sel=${sel?.to} onTap=${tap} focus=${focus} showCands=${cands && v.phase !== 'end'} />
     <section class="panel" aria-live="polite">
       <div class="row"><h2>${title}</h2>${v.phase !== 'end' && html`<button class=${`chip ${cands ? 'on' : ''}`} aria-pressed=${String(cands)} onClick=${() => setCands(!cands)}>候補 ${v.cands.length}</button>`}</div>
+      ${v.role === 'watch' && v.phase !== 'end' && html`<p>観戦中です。次のゲームから参加できます。</p>`}
       ${v.phase === 'end' ? html`<p>${v.result.reason}。白い線が怪盗（${name(v.thief)}）の足取りです。</p>${isHost ? html`<div class="row"><button class="btn main" onClick=${() => send({ t: 'start' })}>もう一度</button><button class="btn" onClick=${() => send({ t: 'lobby' })}>ロビーへ</button></div>` : html`<p>ホストが次を決めるのを待っています。</p>`}`
       : html`
         <div class="pieces">${v.pieces.map((p, i) => html`<button class=${`pc ${i === active ? 'on' : ''} ${p.moved ? 'done' : ''}`} style=${`--c:${PIECES[i].color}`} disabled=${!usable.includes(i)} onClick=${() => setPiece(i)}><span>${PIECES[i].name}・${p.owner === me ? '自分' : name(p.owner)}</span><small>${no(p.pos)}番${p.moved ? ' 済' : ''}</small><span class="tks">${['bike', 'tram', 'metro'].map(k => html`<${Tk} k=${k} n=${p.t[k]} />`)}</span></button>`)}</div>
@@ -120,7 +124,7 @@ export function ChaseUI({ v, me, isHost, name, on, act, send }) {
 
 export function ChaseOptions({ s, set, disabled }) {
   const o = s.opt;
-  return html`<div class="options"><label>怪盗役<select disabled=${disabled} value=${o.thief || ''} onChange=${e => set({ thief: e.target.value || null })}><option value="">おまかせ</option>${s.players.map(p => html`<option value=${p.id}>${p.name}</option>`)}</select></label>
+  return html`<div class="options"><label>怪盗役<select disabled=${disabled} value=${s.players.some(p => p.id === o.thief) ? o.thief : ''} onChange=${e => set({ thief: e.target.value || null })}><option value="">おまかせ</option>${s.players.map(p => html`<option value=${p.id}>${p.name}</option>`)}</select></label>
     <label>刑事のコマ<select disabled=${disabled} value=${o.pieces || 4} onChange=${e => set({ pieces: +e.target.value })}><option value="3">3つ（怪盗が有利）</option><option value="4">4つ（標準）</option><option value="5">5つ（刑事が有利）</option></select></label></div>`;
 }
 export const ChaseRules = () => html`<div>

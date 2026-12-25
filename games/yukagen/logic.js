@@ -5,17 +5,17 @@ import { must, shuffle, rint } from '../../js/util.js';
 export const meta = { min: 2, max: 8 };
 export const STAGES = 3, LIVES = 3;
 
-// 1人あたりの湯札の枚数。だんだん増えるが、場の合計は10枚までにおさえる
-export const perPlayer = (n, stage) => Math.max(1, Math.min(stage + (n <= 3 ? 1 : 0), Math.floor(10 / n)));
+// 1人あたりの湯札の枚数。4人以上は部屋で選んだ1枚か2枚、3人以下は 2→3→4 と増える（場の合計は10枚まで）
+export const perPlayer = (n, stage, per = 1) => n >= 4 ? (per === 2 ? 2 : 1) : Math.min(stage + 1, Math.floor(10 / n));
 
 export function setup(players, opt = {}, rng = Math.random) {
   must(players.length >= meta.min && players.length <= meta.max, '2〜8人で遊べます');
-  const s = { order: shuffle(rng, players), stage: 0, lives: LIVES, deck: shuffle(rng, TOPICS.map((_, i) => i)), history: [], phase: '' };
+  const s = { per: opt.per === 2 ? 2 : 1, order: shuffle(rng, players), stage: 0, lives: LIVES, deck: shuffle(rng, TOPICS.map((_, i) => i)), history: [], phase: '' };
   return deal(s, rng);
 }
 function deal(s, rng = Math.random) {
   s.stage++; s.topic = s.deck.pop(); s.phase = 'talk'; s.ready = []; s.line = []; s.wrong = [];
-  const per = perPlayer(s.order.length, s.stage), used = new Set();
+  const per = perPlayer(s.order.length, s.stage, s.per), used = new Set();
   s.cards = s.order.flatMap(by => Array.from({ length: per }, () => { let n; do n = 1 + rint(rng, 100); while (used.has(n)); used.add(n); return { by, n, text: null }; }));
   s.cards = shuffle(rng, s.cards).map((c, i) => ({ id: s.stage * 100 + i, ...c })); // 札の番号から数字の大小を推測できないようにする
   return s;

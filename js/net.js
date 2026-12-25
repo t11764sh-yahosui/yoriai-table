@@ -14,19 +14,21 @@ const makePeer = id => {
 const parse = (d, max = 5000) => { try { return typeof d === 'string' && d.length < max ? JSON.parse(d) : null; } catch { return null; } };
 
 export function openHost({ code, resume, onCode, onStatus, onMessage, onDrop }) {
-  let peer, closed = false, timer;
+  let peer, closed = false, timer, opened = false;
   const conns = new Set();
   const start = () => {
     clearTimeout(timer); if (closed) return;
     const p = peer = makePeer(PREFIX + code);
     const again = ms => { if (peer !== p || closed) return; clearTimeout(timer); timer = setTimeout(() => { p.destroy(); start(); }, ms); };
-    p.on('open', () => { clearTimeout(timer); onCode(code); onStatus('on'); });
+    p.on('open', () => { clearTimeout(timer); opened = true; onCode(code); onStatus('on'); });
     p.on('disconnected', () => { if (peer !== p || closed) return; onStatus('offline'); setTimeout(() => { if (peer === p && !closed && !p.destroyed && p.disconnected) p.reconnect(); }, 1500); });
     p.on('error', e => {
       if (peer !== p || closed) return;
       if (e.type === 'unavailable-id') {
-        if (resume) { onStatus('taken'); again(4000); } else { code = newCode(); again(0); }
+        if (resume || opened) { onStatus('taken'); again(4000); } else { code = newCode(); again(0); }
       } else if (e.type === 'browser-incompatible') onStatus('unsupported');
+      // 中継サーバーだけが切れたとき。参加ずみの人との接続は生きているので、作り直さずにつなぎ直す
+      else if (opened && !p.destroyed && p.disconnected) { onStatus('offline'); clearTimeout(timer); timer = setTimeout(() => { if (peer === p && !closed && !p.destroyed && p.disconnected) p.reconnect(); }, 4000); }
       else if (p.destroyed || p.disconnected || !p.open) { onStatus('offline'); again(4000); }
     });
     p.on('connection', c => {

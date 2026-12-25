@@ -33,6 +33,7 @@ python3 -m http.server 8000   # http://localhost:8000 を開く
 npm test                      # ルールのテスト（Node.js 20以上）
 node tools/simulate.mjs 300   # 怪盗と終電の勝率を確認
 npm run map                   # 地図を作り直す
+npm run stamp                 # 変更を公開する前に必ず実行（古いファイルとの混在を防ぐ）
 ```
 
 ゲームを足すには、`games/<名前>/logic.js`（`setup` `act` `view` `isOver` `meta`）と `bot.js`、`ui.js` を作り、`games/index.js` と `js/app.js` の `UI` に登録します。`view` は、その人に見せてよい情報だけを返してください。
